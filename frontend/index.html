@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WindScout — Wind Event Analysis</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Header -->
+    <header id="header">
+      <h1>WindScout</h1>
+      <span class="subtitle">Wind Event Analysis Dashboard</span>
+    </header>
+
+    <!-- Controls bar -->
+    <div id="controls">
+      <div class="control-group">
+        <label for="input-lat">Lat</label>
+        <input type="number" id="input-lat" value="41.4677" step="0.001" />
+      </div>
+      <div class="control-group">
+        <label for="input-lon">Lon</label>
+        <input type="number" id="input-lon" value="2.0424" step="0.001" />
+      </div>
+      <div class="control-group">
+        <label for="input-date">Date</label>
+        <input type="date" id="input-date" value="2026-02-12" />
+      </div>
+      <div class="control-group">
+        <label for="input-height">Height (m)</label>
+        <select id="input-height">
+          <option value="10">10 m</option>
+          <option value="11" selected>11 m</option>
+          <option value="15">15 m</option>
+          <option value="20">20 m</option>
+        </select>
+      </div>
+      <button id="btn-analyze" type="button">Analyze</button>
+      <button id="btn-export-csv" type="button" class="btn-secondary" disabled>Export CSV</button>
+      <button id="btn-export-pdf" type="button" class="btn-secondary" disabled>Export PDF</button>
+      <span id="pdf-progress" class="text-muted" style="font-size:11px;margin-left:8px;display:none"></span>
+    </div>
+
+    <!-- Main layout: map + timeseries -->
+    <div id="main">
+      <div id="map-container">
+        <div id="map"></div>
+        <aside id="map-legend" class="collapsed" aria-label="Map legend">
+          <button id="map-legend-toggle" type="button" title="Collapse/Expand">☰</button>
+          <div class="legend-body">
+            <div class="legend-section">
+              <div class="legend-title">Overlays</div>
+              <label class="toggle">
+                <input type="checkbox" id="toggle-heatmap" checked />
+                <span>Heatmap</span>
+              </label>
+              <label class="toggle">
+                <input type="checkbox" id="toggle-vectors" checked />
+                <span>Vectors</span>
+              </label>
+              <label class="toggle">
+                <input type="checkbox" id="toggle-streamlines" />
+                <span>Streamlines</span>
+              </label>
+            </div>
+
+            <div class="legend-section">
+              <div class="legend-title">Analysis Charts</div>
+              <label class="toggle">
+                <input type="checkbox" id="toggle-weibull" />
+                <span>Weibull</span>
+              </label>
+              <label class="toggle">
+                <input type="checkbox" id="toggle-gust-analysis" />
+                <span>Gust Analysis</span>
+              </label>
+              <label class="toggle">
+                <input type="checkbox" id="toggle-wind-profile" />
+                <span>Wind Profile</span>
+              </label>
+            </div>
+
+            <div class="legend-section">
+              <div class="legend-title">Tuning</div>
+              <div class="legend-field">
+                <label for="heatmap-alpha">Heatmap alpha</label>
+                <input id="heatmap-alpha" type="range" min="0.05" max="1" step="0.05" value="0.95" />
+              </div>
+              <div class="legend-field">
+                <label for="vector-alpha">Vector alpha</label>
+                <input id="vector-alpha" type="range" min="0.05" max="1" step="0.05" value="0.9" />
+              </div>
+              <div class="legend-field">
+                <label for="vector-width">Vector width</label>
+                <input id="vector-width" type="range" min="1" max="6" step="1" value="2" />
+              </div>
+            </div>
+
+            <div id="heatmap-controls" class="legend-section hidden">
+              <div class="legend-title">Model & Time</div>
+              <div class="legend-row">
+                <button id="heatmap-play" type="button" title="Play/Pause">▶</button>
+                <span id="heatmap-time">00:00</span>
+              </div>
+              <select id="heatmap-model"></select>
+              <input type="range" id="heatmap-slider" min="0" max="47" value="0" />
+            </div>
+
+            <div class="legend-section">
+              <div class="legend-title">Gust (km/h)</div>
+              <div class="legend-gradient">
+                <span>0</span>
+                <div class="bar"></div>
+                <span>130+</span>
+              </div>
+            </div>
+
+            <div class="legend-section">
+              <div class="legend-title">Stations</div>
+              <div class="legend-items">
+                <div><span class="dot" style="background:#e74c3c"></span>METAR</div>
+                <div><span class="dot" style="background:#1abc9c"></span>XEMA</div>
+                <div><span class="dot" style="background:#3498db"></span>Model</div>
+                <div><span class="dot" style="background:#27ae60"></span>Meteoclimatic</div>
+                <div><span class="dot" style="background:#8e44ad"></span>SYNOP</div>
+                <div><span class="star">★</span>Target</div>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+      <div id="chart-container">
+        <div id="chart-timeseries"></div>
+      </div>
+    </div>
+
+    <!-- Sections (vertical page) -->
+    <section class="section">
+      <div class="panel-grid-2">
+        <div class="panel">
+          <div class="panel-header">
+            <h3>Peak Winds</h3>
+            <div class="toggle-row" aria-label="Peak winds filters">
+              <label class="toggle">
+                <input type="checkbox" id="toggle-peak-measured" />
+                <span>Measured</span>
+              </label>
+              <label class="toggle">
+                <input type="checkbox" id="toggle-peak-projected" checked />
+                <span>Projected</span>
+              </label>
+            </div>
+          </div>
+          <div id="chart-top-winds" class="chart-box"></div>
+        </div>
+        <div class="panel">
+          <h3>Stations</h3>
+          <div class="table-scroll">
+            <table id="station-table">
+              <thead>
+                <tr><th>Name</th><th>Type</th><th>Dist</th><th>Reliability</th><th>Data</th></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="panel-grid-2">
+        <div class="panel">
+          <h3>Wind Rose (Ensemble)</h3>
+          <div id="chart-wind-rose" class="chart-box-tall"></div>
+        </div>
+        <div class="panel">
+          <h3>Source Heatmap (Hour × Source)</h3>
+          <div id="chart-source-heatmap" class="chart-box-tall"></div>
+        </div>
+      </div>
+      <div class="panel-grid-2">
+        <div class="panel" id="section-gust">
+          <h3>Gust Analysis</h3>
+          <div id="chart-gust-scatter" class="chart-box"></div>
+        </div>
+        <div class="panel" id="section-profile">
+          <h3>Wind Profile</h3>
+          <div id="chart-profile" class="chart-box"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="panel full-width" id="section-weibull">
+        <h3>Weibull Distribution</h3>
+        <div id="chart-weibull" class="chart-box-tall"></div>
+        <p class="text-muted" style="margin-top:6px">
+          Weibull fits the distribution of <b>sustained wind speed</b> (m/s) aggregated across sources.
+          Gusts are analyzed separately in “Gust Analysis”.
+        </p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="panel full-width">
+        <h3>Source Statistics</h3>
+        <div class="table-scroll">
+          <table id="source-stats-table">
+            <thead>
+              <tr>
+                <th>Source</th><th>Category</th><th>Records</th>
+                <th>Gust Mean</th><th>Gust Max</th><th>P95</th>
+                <th>Sust Mean</th><th>GF</th><th>TI</th><th>Dir</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="panel full-width" id="methodology-content">
+        <p class="text-muted">Run an analysis to see methodology details.</p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="panel full-width">
+        <h3>Verdict</h3>
+        <div id="verdict-content" class="text-muted">Run an analysis to see the verdict summary.</div>
+      </div>
+    </section>
+
+    <!-- Status bar -->
+    <div id="status-bar">
+      <span id="status-text">Ready</span>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
